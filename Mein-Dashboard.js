@@ -45,8 +45,8 @@
 // ---------------------------------------------------------------
 // Version (wird von "Update holen" verglichen)
 // ---------------------------------------------------------------
-const VERSION = "1.3.0";
-const AENDERUNGEN = "Update holen direkt aus dem Menü; Hintergrund mittig zugeschnitten; Transparenz 0–100 %.";
+const VERSION = "1.3.1";
+const AENDERUNGEN = "Transparenz-Eingabe repariert: leeres Feld mit Zahlentastatur, jede Zahl von 0 bis 100 wird erkannt.";
 const UPDATE_URL = "https://raw.githubusercontent.com/tuakh02-pixel/iphone-dashboard/main/Mein-Dashboard.js";
 
 // ---------------------------------------------------------------
@@ -1257,10 +1257,18 @@ async function hintergrundEinrichten() {
 }
 
 async function transparenzEinstellen() {
-  const wert = await eingabe("Transparenz in %", "0 = Hintergrund ganz dunkel, 100 = Bild voll sichtbar ohne Abdunkelung.\nAktuell: " + transparenz() + " %", "0–100", String(transparenz()), false);
-  if (wert == null) return;
-  const t = zahl(wert.replace(",", ".").replace("%", "").trim());
-  if (t == null || t < 0 || t > 100) { await hinweis("Ungültig", "Bitte eine Zahl von 0 bis 100 eingeben."); return; }
+  const al = new Alert();
+  al.title = "Transparenz in %";
+  al.message = "0 = Hintergrund ganz dunkel, 100 = Bild voll sichtbar ohne Abdunkelung.\nAktuell: " + transparenz() + " %";
+  const feld = al.addTextField("z. B. " + transparenz(), "");
+  try { feld.setNumberPadKeyboard(); } catch (e) {}
+  al.addAction("Speichern");
+  al.addCancelAction("Abbrechen");
+  if ((await al.presentAlert()) < 0) return;
+  // Nur die Ziffern auswerten (Leerzeichen, %, Komma usw. egal)
+  const m = String(al.textFieldValue(0) || "").match(/\d+(?:[.,]\d+)?/);
+  const t = m ? Number(m[0].replace(",", ".")) : NaN;
+  if (!isFinite(t) || t < 0 || t > 100) { await hinweis("Ungültig", "Bitte nur eine Zahl von 0 bis 100 eingeben, z. B. 60."); return; }
   const e = einstellungen();
   e.transparenz = Math.round(t);
   jsonSchreiben(DATEI.einstellungen, e);
