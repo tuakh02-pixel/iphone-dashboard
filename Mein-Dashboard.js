@@ -45,8 +45,8 @@
 // ---------------------------------------------------------------
 // Version (wird von "Update holen" verglichen)
 // ---------------------------------------------------------------
-const VERSION = "1.3.2";
-const AENDERUNGEN = "Transparenz jetzt per Auswahlliste (0–100 % in 10er-Schritten), eigene Zahl optional.";
+const VERSION = "1.3.3";
+const AENDERUNGEN = "Transparenz per Auswahlliste (0–100 %); Update holen bekommt neue Versionen sofort, ohne Wartezeit.";
 const UPDATE_URL = "https://raw.githubusercontent.com/tuakh02-pixel/iphone-dashboard/main/Mein-Dashboard.js";
 
 // ---------------------------------------------------------------
@@ -787,7 +787,16 @@ function versionVergleich(a, b) {
 async function updateHolen() {
   let neu;
   try {
-    const r = new Request(UPDATE_URL + "?t=" + Date.now());
+    // Neuesten Stand direkt über die Commit-Kennung holen, damit kein Zwischenspeicher eine alte Version liefert
+    let url = UPDATE_URL + "?t=" + Date.now();
+    try {
+      const c = new Request("https://api.github.com/repos/tuakh02-pixel/iphone-dashboard/commits/main");
+      c.headers = { Accept: "application/vnd.github.sha" };
+      c.timeoutInterval = 15;
+      const sha = (await c.loadString()).trim();
+      if (/^[0-9a-f]{40}$/.test(sha)) url = UPDATE_URL.replace("/main/", "/" + sha + "/");
+    } catch (e) {}
+    const r = new Request(url);
     r.timeoutInterval = 20;
     neu = await r.loadString();
     if (r.response && r.response.statusCode !== 200) throw new Error("HTTP " + r.response.statusCode);
