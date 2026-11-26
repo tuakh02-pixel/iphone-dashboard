@@ -45,8 +45,8 @@
 // ---------------------------------------------------------------
 // Version (wird von "Update holen" verglichen)
 // ---------------------------------------------------------------
-const VERSION = "1.3.1";
-const AENDERUNGEN = "Transparenz-Eingabe repariert: leeres Feld mit Zahlentastatur, jede Zahl von 0 bis 100 wird erkannt.";
+const VERSION = "1.3.2";
+const AENDERUNGEN = "Transparenz jetzt per Auswahlliste (0–100 % in 10er-Schritten), eigene Zahl optional.";
 const UPDATE_URL = "https://raw.githubusercontent.com/tuakh02-pixel/iphone-dashboard/main/Mein-Dashboard.js";
 
 // ---------------------------------------------------------------
@@ -1256,21 +1256,45 @@ async function hintergrundEinrichten() {
   await transparenzEinstellen();
 }
 
-async function transparenzEinstellen() {
-  const al = new Alert();
-  al.title = "Transparenz in %";
-  al.message = "0 = Hintergrund ganz dunkel, 100 = Bild voll sichtbar ohne Abdunkelung.\nAktuell: " + transparenz() + " %";
-  const feld = al.addTextField("z. B. " + transparenz(), "");
-  try { feld.setNumberPadKeyboard(); } catch (e) {}
-  al.addAction("Speichern");
-  al.addCancelAction("Abbrechen");
-  if ((await al.presentAlert()) < 0) return;
-  // Nur die Ziffern auswerten (Leerzeichen, %, Komma usw. egal)
-  const m = String(al.textFieldValue(0) || "").match(/\d+(?:[.,]\d+)?/);
+function transparenzLesen(text) {
+  // Ziffern aus jeder Schreibweise holen (auch arabisch-indische/Vollbreite), Rest ignorieren
+  const norm = String(text == null ? "" : text)
+    .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) - 0x06F0))
+    .replace(/[\uFF10-\uFF19]/g, (c) => String(c.charCodeAt(0) - 0xFF10));
+  const m = norm.match(/[0-9]+(?:[.,][0-9]+)?/);
   const t = m ? Number(m[0].replace(",", ".")) : NaN;
-  if (!isFinite(t) || t < 0 || t > 100) { await hinweis("Ungültig", "Bitte nur eine Zahl von 0 bis 100 eingeben, z. B. 60."); return; }
+  return isFinite(t) && t >= 0 && t <= 100 ? Math.round(t) : null;
+}
+
+async function transparenzEinstellen() {
+  const aktuell = transparenz();
+  const stufen = [100, 90, 80, 70, 60, 50, 40, 30, 20, 10, 0];
+  const al = new Alert();
+  al.title = "Transparenz";
+  al.message = "100 % = Bild voll sichtbar, 0 % = ganz dunkel.\nAktuell: " + aktuell + " %";
+  for (const st of stufen) al.addAction(st + " %" + (st === aktuell ? "  ✓" : ""));
+  al.addAction("Eigene Zahl …");
+  al.addCancelAction("Abbrechen");
+  const wahl = await al.presentSheet();
+  if (wahl < 0) return;
+  let t;
+  if (wahl < stufen.length) {
+    t = stufen[wahl];
+  } else {
+    const ein = new Alert();
+    ein.title = "Transparenz in %";
+    ein.message = "Zahl von 0 bis 100";
+    ein.addTextField(String(aktuell), "");
+    ein.addAction("Speichern");
+    ein.addCancelAction("Abbrechen");
+    if ((await ein.presentAlert()) < 0) return;
+    const roh = ein.textFieldValue(0);
+    t = transparenzLesen(roh);
+    if (t == null) { await hinweis("Ungültig", "Erkannt wurde: „" + String(roh == null ? "" : roh) + "“\nBitte eine Zahl von 0 bis 100 oder die Auswahlliste nutzen."); return; }
+  }
   const e = einstellungen();
-  e.transparenz = Math.round(t);
+  e.transparenz = t;
   jsonSchreiben(DATEI.einstellungen, e);
   if (FM.fileExists(DATEI.hintergrund)) {
     const v = await auswahl("Gespeichert: " + e.transparenz + " %", "Willst du eine Vorschau sehen?", ["Widget-Vorschau"]);
